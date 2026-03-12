@@ -1,0 +1,11 @@
+{
+  "name": "cloudflare-high-perf-blog",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "bun scripts/build.mjs",
+    "dev": "bun scripts/dev.mjs",
+    "preview": "bun scripts/dev.mjs"
+  }
+}

@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>管理后台</title>
+    <link rel="stylesheet" href="/assets/styles.css">
+  </head>
+  <body>
+    <div class="page admin-page">
+      <header>
+        <div>
+          <div class="brand"><a href="/">管理后台</a></div>
+          <div class="tagline">在线写作、发布、管理文章</div>
+        </div>
+        <div class="meta" id="adminStatus">未登录</div>
+      </header>
+
+      <section class="admin-grid">
+        <div class="card admin-card" id="loginCard">
+          <h2>登录</h2>
+          <p class="meta">请输入管理员密码。</p>
+          <div class="field">
+            <label>密码</label>
+            <input type="password" id="loginPassword" placeholder="管理员密码">
+          </div>
+          <button id="loginButton">登录</button>
+        </div>
+
+        <div class="card admin-card hidden" id="editorCard">
+          <h2 id="editorTitle">新建文章</h2>
+          <div class="field">
+            <label>标题</label>
+            <input type="text" id="postTitle" placeholder="文章标题">
+          </div>
+          <div class="field">
+            <label>摘要（可选）</label>
+            <textarea id="postSummary" rows="2" placeholder="用于卡片和 SEO 的简介"></textarea>
+          </div>
+          <div class="field">
+            <label>标签（逗号分隔）</label>
+            <input type="text" id="postTags" placeholder="云端, 性能, 笔记">
+          </div>
+          <div class="field">
+            <label>状态</label>
+            <select id="postStatus">
+              <option value="draft">草稿</option>
+              <option value="published">发布</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>正文（Markdown）</label>
+            <textarea id="postContent" rows="12" placeholder="在这里写 Markdown..."></textarea>
+          </div>
+          <div class="field">
+            <label>上传图片</label>
+            <input type="file" id="uploadInput" accept="image/*">
+            <div class="meta" id="uploadHint">上传后会返回图片链接，自动插入到正文。</div>
+          </div>
+          <div class="actions">
+            <button id="saveButton">保存</button>
+            <button id="publishButton">保存并发布</button>
+            <button class="ghost" id="resetButton">新建</button>
+            <button class="ghost danger hidden" id="deleteButton">删除</button>
+          </div>
+        </div>
+
+        <div class="card admin-card hidden" id="listCard">
+          <h2>文章列表</h2>
+          <div class="field">
+            <label>搜索</label>
+            <input type="search" id="searchInput" placeholder="输入关键字">
+          </div>
+          <div class="post-list" id="postList"></div>
+        </div>
+      </section>
+    </div>
+
+    <script src="/assets/admin.js"></script>
+  </body>
+</html>

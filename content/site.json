@@ -1,0 +1,7 @@
+{
+  "title": "Cloudflare 博客",
+  "description": "一个部署在 Cloudflare Pages 上的高性能静态博客。",
+  "url": "https://example.com",
+  "author": "你的名字",
+  "language": "zh-CN"
+}
