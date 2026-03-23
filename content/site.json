@@ -1,7 +1,7 @@
 {
   "title": "我的 Markdown 笔记",
   "description": "记录开发、工具和日常思考的轻量博客，部署在 Cloudflare Pages。",
-  "url": "https://example.pages.dev",
+  "url": "https://cloudflare-blog-6h5.pages.dev",
   "author": "你的名字",
   "language": "zh-CN"
 }
