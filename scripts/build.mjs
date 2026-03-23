@@ -5,18 +5,20 @@ import { fileURLToPath } from "node:url";
 const ROOT = process.cwd();
 const CONTENT_DIR = path.join(ROOT, "content");
 const POSTS_DIR = path.join(CONTENT_DIR, "posts");
+const HOME_FILE = path.join(CONTENT_DIR, "home.md");
 const PUBLIC_DIR = path.join(ROOT, "public");
 const DIST_DIR = path.join(ROOT, "dist");
 
 export async function build() {
   const site = await readSiteConfig();
+  const home = await readHomeContent(site);
 
   await fs.rm(DIST_DIR, { recursive: true, force: true });
   await ensureDir(DIST_DIR);
   await copyDir(PUBLIC_DIR, DIST_DIR);
 
   const posts = await loadPosts(site);
-  await writeIndex(posts, site);
+  await writeIndex(posts, site, home);
   await writePosts(posts, site);
   await writeRss(posts, site);
   await writeSitemap(posts, site);
@@ -34,6 +36,16 @@ async function readSiteConfig() {
     author: config.author || "",
     language: config.language || "en",
   };
+}
+
+async function readHomeContent(site) {
+  const fallback = `# ${site.title}
+
+${site.description || "在这里记录你的学习、开发和生活笔记。"}
+`;
+
+  const raw = await fs.readFile(HOME_FILE, "utf8").catch(() => fallback);
+  return renderMarkdown(raw.trim());
 }
 
 async function loadPosts(site) {
@@ -67,21 +79,54 @@ async function loadPosts(site) {
   return posts;
 }
 
-async function writeIndex(posts, site) {
+async function writeIndex(posts, site, homeHtml) {
+  const tags = collectTags(posts, site.language);
   const cards = posts.map((post) => {
     const dateLabel = formatDate(post.date);
+    const tagMarkup = renderTagList(post.tags);
     return `
       <article class="card">
+        <div class="card-meta">
+          <div class="meta">${dateLabel}</div>
+          ${tagMarkup}
+        </div>
         <h2><a href="/posts/${post.slug}/">${escapeHtml(post.title)}</a></h2>
-        <div class="meta">${dateLabel}</div>
         <p>${escapeHtml(post.summary)}</p>
       </article>
     `;
   }).join("");
 
+  const tagCloud = tags.length ? `
+    <section class="tag-cloud">
+      ${tags.map((tag) => `<span class="tag">${escapeHtml(tag)}</span>`).join("")}
+    </section>
+  ` : "";
+
   const content = `
+    <section class="hero">
+      <div class="hero-copy">${homeHtml}</div>
+      <aside class="hero-panel">
+        <div class="hero-stat">
+          <strong>${posts.length}</strong>
+          <span>篇公开笔记</span>
+        </div>
+        <div class="hero-stat">
+          <strong>${tags.length}</strong>
+          <span>个标签</span>
+        </div>
+        <a class="feed-link" href="/rss.xml">订阅 RSS</a>
+      </aside>
+    </section>
+    <section class="section-heading">
+      <div>
+        <h2>最近更新</h2>
+        <p>所有内容都来自 <code>content/posts/*.md</code>，适合把博客当作长期笔记库。</p>
+      </div>
+      <div class="meta">${posts.length ? `最近一篇：${formatDate(posts[0].date)}` : "还没有文章"}</div>
+    </section>
+    ${tagCloud}
     <section class="grid">
-      ${cards}
+      ${cards || `<article class="empty-card">还没有笔记。先在 <code>content/posts/</code> 里新建一个 Markdown 文件。</article>`}
     </section>
   `;
 
@@ -101,12 +146,18 @@ async function writePosts(posts, site) {
     const postDir = path.join(DIST_DIR, "posts", post.slug);
     await ensureDir(postDir);
     const dateLabel = formatDate(post.date);
-    const tags = post.tags.length ? ` · ${post.tags.map(escapeHtml).join(", ")}` : "";
+    const tags = renderTagList(post.tags);
 
     const content = `
+      <nav class="post-nav">
+        <a href="/">返回首页</a>
+      </nav>
       <article class="post">
         <h1>${escapeHtml(post.title)}</h1>
-        <div class="meta">${dateLabel}${tags}</div>
+        <div class="post-meta">
+          <div class="meta">${dateLabel}</div>
+          ${tags}
+        </div>
         ${post.html}
       </article>
     `;
@@ -199,24 +250,29 @@ function renderLayout({ site, title, description, canonical, content }) {
     <title>${escapeHtml(title)}</title>
     <meta name="description" content="${escapeAttr(desc)}">
     <link rel="canonical" href="${escapeAttr(canonical)}">
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg">
     <link rel="stylesheet" href="/assets/styles.css">
     <link rel="alternate" type="application/rss+xml" title="${escapeAttr(site.title)}" href="/rss.xml">
     <meta property="og:title" content="${escapeAttr(title)}">
     <meta property="og:description" content="${escapeAttr(desc)}">
-    <meta property="og:type" content="article">
+    <meta property="og:type" content="website">
   </head>
   <body>
     <div class="page">
-      <header>
-        <div>
+      <header class="site-header">
+        <div class="site-heading">
+          <div class="eyebrow">Cloudflare Pages</div>
           <div class="brand"><a href="/">${escapeHtml(site.title)}</a></div>
           <div class="tagline">${escapeHtml(site.description)}</div>
         </div>
-        <div class="meta">${escapeHtml(site.author)}</div>
+        <nav class="site-nav">
+          <a href="/">首页</a>
+          <a href="/rss.xml">RSS</a>
+        </nav>
       </header>
       ${content}
       <footer>
-        (c) ${currentYear} ${escapeHtml(site.author || site.title)}。构建于 Cloudflare Pages。
+        (c) ${currentYear} ${escapeHtml(site.author || site.title)}。由 Markdown 生成并部署在 Cloudflare Pages。
       </footer>
     </div>
   </body>
@@ -318,8 +374,15 @@ function renderMarkdown(md) {
   const lines = md.split(/\r?\n/);
   const blocks = [];
   let inCode = false;
-  let inList = false;
+  let listType = null;
   let codeLang = "";
+
+  const closeList = () => {
+    if (listType) {
+      blocks.push(`</${listType}>`);
+      listType = null;
+    }
+  };
 
   for (const rawLine of lines) {
     const line = rawLine.trimEnd();
@@ -328,10 +391,7 @@ function renderMarkdown(md) {
       if (!inCode) {
         inCode = true;
         codeLang = line.slice(3).trim();
-        if (inList) {
-          blocks.push("</ul>");
-          inList = false;
-        }
+        closeList();
         const className = codeLang ? ` class="language-${escapeAttr(codeLang)}"` : "";
         blocks.push(`<pre><code${className}>`);
       } else {
@@ -346,29 +406,44 @@ function renderMarkdown(md) {
       continue;
     }
 
-    if (line.startsWith("- ") || line.startsWith("* ")) {
-      if (!inList) {
+    const bulletMatch = line.match(/^[-*]\s+(.*)$/);
+    if (bulletMatch) {
+      if (listType !== "ul") {
+        closeList();
         blocks.push("<ul>");
-        inList = true;
+        listType = "ul";
       }
-      blocks.push(`<li>${renderInline(line.slice(2))}</li>`);
+      blocks.push(`<li>${renderInline(bulletMatch[1])}</li>`);
       continue;
     }
 
-    if (inList && !line) {
-      blocks.push("</ul>");
-      inList = false;
+    const orderedMatch = line.match(/^\d+\.\s+(.*)$/);
+    if (orderedMatch) {
+      if (listType !== "ol") {
+        closeList();
+        blocks.push("<ol>");
+        listType = "ol";
+      }
+      blocks.push(`<li>${renderInline(orderedMatch[1])}</li>`);
       continue;
     }
 
     if (!line) {
+      closeList();
       continue;
     }
+
+    closeList();
 
     const headingMatch = line.match(/^(#{1,3})\s+(.*)$/);
     if (headingMatch) {
       const level = headingMatch[1].length;
       blocks.push(`<h${level}>${renderInline(headingMatch[2])}</h${level}>`);
+      continue;
+    }
+
+    if (/^---+$/.test(line)) {
+      blocks.push("<hr>");
       continue;
     }
 
@@ -380,15 +455,14 @@ function renderMarkdown(md) {
     blocks.push(`<p>${renderInline(line)}</p>`);
   }
 
-  if (inList) {
-    blocks.push("</ul>");
-  }
+  closeList();
 
   return blocks.join("\n");
 }
 
 function renderInline(text) {
   let escaped = escapeHtml(text);
+  escaped = escaped.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, '<img src="$2" alt="$1">');
   escaped = escaped.replace(/`([^`]+)`/g, "<code>$1</code>");
   escaped = escaped.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
   escaped = escaped.replace(/\*([^*]+)\*/g, "<em>$1</em>");
@@ -412,6 +486,20 @@ function normalizeTags(tags) {
   return [];
 }
 
+function renderTagList(tags) {
+  if (!tags.length) return "";
+  return `
+    <div class="tag-list">
+      ${tags.map((tag) => `<span class="tag">${escapeHtml(tag)}</span>`).join("")}
+    </div>
+  `;
+}
+
+function collectTags(posts, language) {
+  return Array.from(new Set(posts.flatMap((post) => post.tags)))
+    .sort((a, b) => a.localeCompare(b, language));
+}
+
 function buildUrl(base, pathname) {
   if (!base) return pathname;
   const trimmed = base.replace(/\/+$/, "");
@@ -425,6 +513,7 @@ async function ensureDir(dir) {
 
 async function copyDir(source, target) {
   const entries = await fs.readdir(source, { withFileTypes: true }).catch(() => []);
+  if (!entries.length) return;
   await ensureDir(target);
 
   for (const entry of entries) {
